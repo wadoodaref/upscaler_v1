@@ -21,7 +21,13 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 GFPGAN_FILE = "gfpgan_1.4.onnx"
+CODEFORMER_FILE = "codeformer.onnx"
 DETECTOR_FILE = "det_10g.onnx"
+
+# Restorer ids the UI offers. CodeFormer takes a second, scalar ``weight``
+# input: the fidelity control (0 = fully generative, 1 = closest to the
+# original face). GFPGAN takes only the face tensor.
+RESTORER_IDS = ("gfpgan_1.4", "codeformer")
 
 # FFHQ 512 template used by GFPGAN (eyes, nose, mouth corners).
 FFHQ_512 = np.array(
@@ -148,13 +154,36 @@ def _paste_back(target: np.ndarray, crop: np.ndarray, M: np.ndarray) -> np.ndarr
 class FaceRestorer:
     MAX_FACES = 20
 
-    def __init__(self, models_dir: Path, providers: list[str]) -> None:
+    def __init__(self, models_dir: Path, providers: list[str],
+                 restorer: str = "gfpgan_1.4", fidelity: float = 0.5) -> None:
         self.models_dir = models_dir
         self.providers = providers
-        self.session = None
+        self.restorer = restorer if restorer in RESTORER_IDS else "gfpgan_1.4"
+        self.fidelity = float(min(1.0, max(0.0, fidelity)))
+        self.sessions: dict[str, object] = {}
         self.detector: FaceDetector | None = None
-        self._model_path = self._find(GFPGAN_FILE)
+        self._model_paths = {
+            "gfpgan_1.4": self._find(GFPGAN_FILE),
+            "codeformer": self._find(CODEFORMER_FILE),
+        }
         self._detector_path = self._find(DETECTOR_FILE)
+
+    @property
+    def _model_path(self) -> Path | None:
+        return self._model_paths[self.restorer]
+
+    @property
+    def available_restorers(self) -> list[str]:
+        """Restorer ids whose model file is actually on disk."""
+        return [r for r in RESTORER_IDS if self._model_paths[r] is not None]
+
+    def missing_for(self, restorer_id: str) -> list[str]:
+        missing = []
+        if self._model_paths.get(restorer_id) is None:
+            missing.append(GFPGAN_FILE if restorer_id == "gfpgan_1.4" else CODEFORMER_FILE)
+        if self._detector_path is None:
+            missing.append(DETECTOR_FILE)
+        return missing
 
     def _find(self, name: str) -> Path | None:
         # models/ first; the sibling face-swap projects are a dev-machine
@@ -173,29 +202,43 @@ class FaceRestorer:
 
     @property
     def missing(self) -> list[str]:
-        return [n for n, p in ((GFPGAN_FILE, self._model_path), (DETECTOR_FILE, self._detector_path)) if p is None]
+        return self.missing_for(self.restorer)
 
-    def _ensure_session(self) -> None:
-        if self.session is not None:
-            return
-        if not self._model_path:
-            raise FileNotFoundError(f"GFPGAN model not found. Place {GFPGAN_FILE} in the models folder.")
+    def _ensure_session(self, restorer_id: str):
+        session = self.sessions.get(restorer_id)
+        if session is not None:
+            return session
+        path = self._model_paths[restorer_id]
+        if not path:
+            name = GFPGAN_FILE if restorer_id == "gfpgan_1.4" else CODEFORMER_FILE
+            raise FileNotFoundError(f"Face restorer not found. Place {name} in the models folder.")
         import onnxruntime as ort
         opts = ort.SessionOptions()
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         opts.log_severity_level = 3
-        self.session = ort.InferenceSession(str(self._model_path), sess_options=opts, providers=self.providers)
-        log.info("Loaded GFPGAN face restorer with provider: %s", self.session.get_providers()[0])
+        session = ort.InferenceSession(str(path), sess_options=opts, providers=self.providers)
+        self.sessions[restorer_id] = session
+        log.info("Loaded face restorer %s with provider: %s", restorer_id, session.get_providers()[0])
+        return session
 
-    def restore_face_crop(self, face_512: np.ndarray) -> np.ndarray:
+    def restore_face_crop(self, face_512: np.ndarray,
+                          restorer: str | None = None, fidelity: float | None = None) -> np.ndarray:
         """Inference on an FFHQ-aligned 512x512 BGR face."""
-        self._ensure_session()
+        restorer_id = restorer or self.restorer
+        if restorer_id not in RESTORER_IDS:
+            restorer_id = "gfpgan_1.4"
+        session = self._ensure_session(restorer_id)
         rgb = cv2.cvtColor(face_512, cv2.COLOR_BGR2RGB)
         tensor = (rgb.astype(np.float32) / 127.5) - 1.0
         tensor = np.transpose(tensor, (2, 0, 1))[np.newaxis, ...]
 
-        input_name = self.session.get_inputs()[0].name
-        out = self.session.run(None, {input_name: tensor})[0][0]
+        feeds = {session.get_inputs()[0].name: tensor}
+        if restorer_id == "codeformer":
+            # Second input is a scalar double: the fidelity weight. Higher
+            # keeps the restored face closer to the original face.
+            w = self.fidelity if fidelity is None else float(min(1.0, max(0.0, fidelity)))
+            feeds["weight"] = np.array(w, dtype=np.float64)
+        out = session.run(None, feeds)[0][0]
 
         out = np.clip(np.transpose(out, (1, 2, 0)), -1, 1)
         out = ((out + 1.0) * 127.5).round().astype(np.uint8)
@@ -208,9 +251,13 @@ class FaceRestorer:
             self.detector = FaceDetector(self._detector_path)
         return self.detector.detect(image)
 
-    def enhance_image_faces(self, image: np.ndarray, blend: float = 0.8) -> np.ndarray:
+    def enhance_image_faces(self, image: np.ndarray, blend: float = 0.8,
+                            restorer: str | None = None, fidelity: float | None = None) -> np.ndarray:
         """Restore every detected face in ``image`` (BGR). Returns a new image."""
-        if not self.is_available:
+        restorer_id = restorer or self.restorer
+        if restorer_id not in RESTORER_IDS:
+            restorer_id = "gfpgan_1.4"
+        if self._model_paths[restorer_id] is None or self._detector_path is None:
             return image
 
         faces = self.detect_faces(image)[: self.MAX_FACES]
@@ -224,7 +271,7 @@ class FaceRestorer:
             if M is None:
                 continue
             aligned = cv2.warpAffine(image, M, (512, 512), flags=cv2.INTER_AREA, borderValue=0.0)
-            restored = self.restore_face_crop(aligned)
+            restored = self.restore_face_crop(aligned, restorer=restorer_id, fidelity=fidelity)
             if blend < 1.0:
                 restored = cv2.addWeighted(restored, blend, aligned, 1.0 - blend, 0)
             res = _paste_back(res, restored, M)

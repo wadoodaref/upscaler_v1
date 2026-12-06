@@ -75,7 +75,18 @@ def run_selftest() -> int:
         whole = pipe.restorer.enhance_image_faces(face)
         report["face_restorer"] = {"ok": restored.shape == (512, 512, 3) and whole.shape == face.shape,
                                    "available": pipe.restorer.is_available,
+                                   "restorer": pipe.restorer.restorer,
                                    "faces_in_noise": len(faces)}
+        # CodeFormer, when its model is installed: same crop, two fidelities
+        # must both run and must differ (the fidelity control is real).
+        if "codeformer" in pipe.restorer.available_restorers:
+            lo = pipe.restorer.restore_face_crop(face, restorer="codeformer", fidelity=0.0)
+            hi = pipe.restorer.restore_face_crop(face, restorer="codeformer", fidelity=1.0)
+            report["face_restorer"]["codeformer"] = {
+                "ok": lo.shape == (512, 512, 3) and hi.shape == (512, 512, 3)
+                      and not (lo == hi).all(),
+                "available": True}
+            report["face_restorer"]["ok"] &= report["face_restorer"]["codeformer"]["ok"]
         report["ok"] &= pipe.restorer.is_available
         report["ok"] &= report["face_restorer"]["ok"]
     except Exception as e:                                         # noqa: BLE001

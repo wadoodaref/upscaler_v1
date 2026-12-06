@@ -1,6 +1,6 @@
 # Handoff - Image Upscaler Desktop v1
 
-Authoritative current state. Updated 2026-11-16 (session 5). Read
+Authoritative current state. Updated 2026-12-06 (session 6). Read
 `general_rules_read_first_v7.md` first, then the tail of `chat.md`.
 
 ## State
@@ -12,6 +12,8 @@ Authoritative current state. Updated 2026-11-16 (session 5). Read
 - There is no local `.venv`; `run.ps1` and `build_portable.ps1` fall back to
   `E:\projects\face_swap_v1\.venv` (this machine only). PyInstaller 6.22.3 is
   installed there.
+- Session 6 (2026-12-06) is on local branch `upscaler-face-restore-2026-12-05`,
+  NOT pushed — user reviews first.
 
 ## What works (verified)
 - Models: Compact 4x, Photo 4x fp16, Photo 2x fp16, Anime 6B, Anime Light, Fast Lanczos/Bicubic. Packaged `--selftest` passes all on "auto" and CPU, plus the face restorer.
@@ -20,6 +22,12 @@ Authoritative current state. Updated 2026-11-16 (session 5). Read
 - DirectML rules learned the hard way: `enable_mem_pattern=False`, sequential execution, explicit `device_id` (without them the Photo model hung the GPU, 887A0006, and fell back to CPU silently); every new input shape recompiles kernels (7-25 s), so DirectML tiles are padded to one fixed size (`fixed_shape` in `tiler.py`).
 - CPU sessions use the physical-core count (4 beats 8 logical threads).
 - Face restoration: SCRFD `det_10g.onnx` -> FFHQ-512 alignment -> `gfpgan_1.4.onnx` -> feathered paste-back (about 3.3 s/face on CPU).
+- Face models are downloadable from inside the app ("Download face models…")
+  or `.\fetch_models.ps1`, SHA-256 verified (registry in
+  `app/core/face_models.py`). Second restorer: **CodeFormer** with a fidelity
+  slider (0 = generative, 1 = closest to the original face); ~18 s/face on
+  CPU vs ~9.5 s for GFPGAN. No official ONNX download exists for these three
+  models — all are community re-hosts, hence the pinned hashes.
 
 ## Not done / not verified
 - NCNN-Vulkan engine: optional CLI sidecar path exists in `upscaler.py`, but no binary on disk.

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
                                QPushButton, QScrollArea, QSlider, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
+from ..core import face_models
 from ..core import models_registry as registry
 from ..core import providers
 from ..core.pipeline import UpscaleJob, UpscalePipeline
@@ -24,6 +25,7 @@ from ..util.config import (APP_NAME, APP_VERSION, IMAGE_EXTS, MODELS_DIR,
                            OUTPUT_DIR, Settings, is_image)
 from . import theme
 from .eta import Eta
+from .face_models_dialog import FaceModelsDialog
 from .widgets.compare_view import CompareView
 from .widgets.image_view import ImageView
 from .widgets.queue_view import QueueView
@@ -252,13 +254,41 @@ class MainWindow(QMainWindow):
         l_mod.addLayout(mod_form)
 
         # Face restoration checkbox
-        self.chk_face_restore = QCheckBox("Enable Face Restoration (GFPGAN)")
+        self.chk_face_restore = QCheckBox("Enable Face Restoration")
         self.chk_face_restore.setChecked(self.settings.face_restoration)
         self.chk_face_restore.toggled.connect(self._on_face_restore_toggled)
         l_mod.addWidget(self.chk_face_restore)
 
+        face_form = QFormLayout()
+        face_form.setSpacing(8)
+        self.combo_restorer = QComboBox()
+        for restorer_id, label in face_models.RESTORERS:
+            self.combo_restorer.addItem(label, restorer_id)
+        idx = self.combo_restorer.findData(self.settings.face_restorer)
+        self.combo_restorer.setCurrentIndex(idx if idx >= 0 else 0)
+        self.combo_restorer.currentIndexChanged.connect(self._on_restorer_changed)
+        face_form.addRow("Restorer:", self.combo_restorer)
+
+        # CodeFormer fidelity: higher keeps the face closer to the original.
+        self.slider_fidelity = QSlider(Qt.Orientation.Horizontal)
+        self.slider_fidelity.setRange(0, 100)
+        self.slider_fidelity.setValue(int(self.settings.face_restorer_fidelity * 100))
+        self.lbl_fidelity_val = QLabel(f"{int(self.settings.face_restorer_fidelity * 100)}%")
+        self.slider_fidelity.valueChanged.connect(self._on_fidelity_changed)
+        fid_row = QHBoxLayout()
+        fid_row.addWidget(self.slider_fidelity)
+        fid_row.addWidget(self.lbl_fidelity_val)
+        self.lbl_fidelity = QLabel("Fidelity (CodeFormer):")
+        face_form.addRow(self.lbl_fidelity, fid_row)
+        l_mod.addLayout(face_form)
+
+        self.btn_face_models = QPushButton("Download face models…")
+        self.btn_face_models.clicked.connect(self._on_download_face_models)
+        l_mod.addWidget(self.btn_face_models)
+
         self.lbl_face_status = QLabel("")
         self.lbl_face_status.setObjectName("SubHeading")
+        self.lbl_face_status.setWordWrap(True)
         l_mod.addWidget(self.lbl_face_status)
         self._update_face_restorer_ui()
 
@@ -378,15 +408,25 @@ class MainWindow(QMainWindow):
         self.lbl_hw_status.setText(" | ".join(parts))
 
     def _update_face_restorer_ui(self) -> None:
-        if self.pipeline.restorer.is_available:
-            self.lbl_face_status.setText("Face detector + GFPGAN v1.4 ready.")
+        restorer_id = self.combo_restorer.currentData() or self.settings.face_restorer
+        available = self.pipeline.restorer.available_restorers
+        is_codeformer = restorer_id == "codeformer"
+        self.slider_fidelity.setEnabled(is_codeformer)
+        self.lbl_fidelity.setEnabled(is_codeformer)
+        self.lbl_fidelity_val.setEnabled(is_codeformer)
+        if is_codeformer:
+            self.lbl_fidelity.setText("Fidelity (CodeFormer): higher = closer to the original face")
+        if restorer_id in available and self.pipeline.restorer._detector_path is not None:
+            name = dict(face_models.RESTORERS)[restorer_id].split(" (")[0]
+            self.lbl_face_status.setText(f"Face detector + {name} ready.")
             self.lbl_face_status.setStyleSheet(f"color: {theme.OK};")
             self.chk_face_restore.setEnabled(True)
         else:
-            missing = ", ".join(self.pipeline.restorer.missing)
-            self.lbl_face_status.setText(f"Missing in models folder: {missing}")
+            missing = ", ".join(self.pipeline.restorer.missing_for(restorer_id))
+            self.lbl_face_status.setText(f"Missing in models folder: {missing} — use “Download face models…” below.")
             self.lbl_face_status.setStyleSheet(f"color: {theme.WARN};")
             self.chk_face_restore.setEnabled(False)
+            self.chk_face_restore.setChecked(False)
 
     # -- User Event Handlers -------------------------------------------------
 
@@ -420,6 +460,29 @@ class MainWindow(QMainWindow):
     def _on_face_restore_toggled(self, checked: bool) -> None:
         self.settings.face_restoration = checked
         self.settings.save()
+
+    def _on_restorer_changed(self, idx: int) -> None:
+        restorer_id = self.combo_restorer.itemData(idx)
+        if restorer_id:
+            self.settings.face_restorer = restorer_id
+            self.settings.save()
+            self._update_face_restorer_ui()
+
+    def _on_fidelity_changed(self, val: int) -> None:
+        self.settings.face_restorer_fidelity = val / 100.0
+        self.lbl_fidelity_val.setText(f"{val}%")
+        self.settings.save()
+
+    def _on_download_face_models(self) -> None:
+        dlg = FaceModelsDialog(self)
+        dlg.exec()
+        # The pipeline's restorer re-reads the models folder lazily through
+        # _find, so refresh its paths after a download, then refresh the UI.
+        self.pipeline.restorer = type(self.pipeline.restorer)(
+            self.pipeline.models_dir, self.pipeline.restorer.providers,
+            restorer=self.settings.face_restorer,
+            fidelity=self.settings.face_restorer_fidelity)
+        self._update_face_restorer_ui()
 
     def _on_exif_toggled(self, checked: bool) -> None:
         self.settings.preserve_exif = checked

@@ -39,7 +39,9 @@ class UpscalePipeline:
         # GFPGAN measured faster on CPU than on DirectML here (3.3 s vs 4.0 s per
         # face) and CPU leaves the GPU free; honour an explicit GPU choice only.
         restore_dev = "cpu" if settings.device in ("auto", "cpu") else settings.device
-        self.restorer = FaceRestorer(models_dir, resolve_onnx_providers(restore_dev))
+        self.restorer = FaceRestorer(models_dir, resolve_onnx_providers(restore_dev),
+                                     restorer=settings.face_restorer,
+                                     fidelity=settings.face_restorer_fidelity)
 
     def load_image(self, path: Path) -> np.ndarray:
         # Load through OpenCV with UTF-8/Windows wide-char path safety
@@ -142,8 +144,13 @@ class UpscalePipeline:
             result = cv2.resize(result, (want_w, want_h),
                                 interpolation=cv2.INTER_AREA if shrinking else cv2.INTER_LANCZOS4)
 
-        # 2. Face restoration pass if enabled
-        if self.settings.face_restoration and self.restorer.is_available:
-            result = self.restorer.enhance_image_faces(result, blend=self.settings.face_restorer_blend)
+        # 2. Face restoration pass if enabled. The restorer choice and the
+        # CodeFormer fidelity come from the current settings on every run, so
+        # changing them in the UI takes effect without restarting the app.
+        if self.settings.face_restoration:
+            result = self.restorer.enhance_image_faces(
+                result, blend=self.settings.face_restorer_blend,
+                restorer=self.settings.face_restorer,
+                fidelity=self.settings.face_restorer_fidelity)
 
         return result

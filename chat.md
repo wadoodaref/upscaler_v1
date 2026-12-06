@@ -170,3 +170,81 @@ Find verified ONNX sources for extra models, download and validate them, wire mo
 
 ### Commit
 - `904f80f`
+
+## Session 6 — 2026-12-06: Face restoration completed — download URLs, CodeFormer + fidelity, in-app model manager
+
+### User Request
+Continue the upscaler (confirmed 2026-12-06 13:50, after the 2026-12-05 11:42
+pause for the execution-risk flag on the clone). Fix the three known gaps:
+face models have no download URL anywhere, no CodeFormer at all, no in-app
+model manager/download. Local branch only, no push before his review.
+
+### What was found (re-verified by reading, then by downloading and running)
+- Face restoration already existed and worked (Session 2): SCRFD det_10g +
+  FFHQ-512 alignment + GFPGAN v1.4 + feathered paste-back.
+- No official ONNX download exists for any of the three face models — all
+  three are community re-hosts of the upstream weights (GFPGAN TencentARC,
+  CodeFormer sczhou, detector InsightFace buffalo_l). So the registry pins
+  exact SHA-256 hashes of files that were downloaded and run here, not just
+  URLs copied from a page.
+
+### Changes
+- `app/core/face_models.py` (new): registry + downloader for the three face
+  models, with SHA-256 verification, resume of partial downloads, and a
+  checksum-mismatch error that deletes the bad file:
+  - `det_10g.onnx` (16,923,827 B) — `5838f7fe…b5b91` — maze/faceX
+  - `gfpgan_1.4.onnx` (340,299,087 B) — `accc4757…11385` — facefusion/models-3.0.0
+  - `codeformer.onnx` (376,951,650 B) — `21710e7a…550f` — facefusion/models-3.0.0
+- `app/core/restorer.py`: `FaceRestorer` now runs GFPGAN **or** CodeFormer
+  (lazy per-engine sessions). CodeFormer feeds the ONNX `weight` scalar
+  input (double) — the fidelity control. `available_restorers` /
+  `missing_for(id)` report per-restorer availability.
+- `app/util/config.py`: new `face_restorer_fidelity: float = 0.5` (CodeFormer
+  only: 0 = generative, 1 = closest to the original face).
+- `app/core/pipeline.py`: the restorer choice and fidelity are read from the
+  current settings on every run, so changing them in the UI needs no restart.
+- `app/ui/face_models_dialog.py` (new): "Download face models…" dialog —
+  one row per model (name, size, status, Download button), downloads in a
+  background thread with a progress bar, SHA-256 verified.
+- `app/ui/main_window.py`: restorer combo (GFPGAN v1.4 / CodeFormer),
+  fidelity slider (enabled only for CodeFormer), "Download face models…"
+  button, status line now names the missing file(s) for the selected
+  restorer. Checkbox label is now "Enable Face Restoration".
+- `app/main.py` `--selftest`: also runs CodeFormer at fidelity 0.0 and 1.0
+  when installed, and requires the two outputs to differ.
+- `fetch_models.ps1`: the three face models added to the download targets
+  with URLs + SHA-256 (local-copy fast path from face_swap_v1/v2 still first).
+- `README.md`: face-restoration bullet now describes both restorers and the
+  in-app download.
+
+### Verification (this VM, Linux, CPU ONNX Runtime 1.32 — no Windows, no GPU)
+- Model IO contracts checked directly: detector 9 outputs match the SCRFD
+  decode; GFPGAN single `[1,3,512,512]` input; CodeFormer `input` +
+  scalar-double `weight` input.
+- Real photo test (Blake Lively whole photo, reduced to 320x212, JPEG q30,
+  upscaled 4x with realesr-general-x4v3 on CPU): GFPGAN 23.8 s, CodeFormer
+  37.2 s / 37.0 s; GFPGAN vs CodeFormer outputs differ (mean |diff| 2.17);
+  CodeFormer w=0.5 vs w=0.9 differ (1.42); restoration ON vs OFF differ
+  (2.1). Single-face crop test: GFPGAN 9.5 s/face, CodeFormer 18.2 s/face.
+- Downloader: det_10g downloaded through the app's own code path (18
+  progress callbacks, SHA-256 verified); already-present file is skipped;
+  a tampered file is detected and re-downloaded; a wrong hash raises and
+  removes the file.
+- `python -m app.main --selftest`: PASSED, exit 0 (compact + fast models on
+  auto/CPU, face restorer GFPGAN + CodeFormer both ok).
+- UI (PySide6, offscreen): restorer combo has both entries; fidelity slider
+  enabled only for CodeFormer; status "Face detector + GFPGAN v1.4 ready."
+  with models present; with no models, checkbox disabled and the status
+  names the missing files; dialog shows all three "Installed ✓".
+
+### Observation (pre-existing, not changed)
+- Face detection runs on the *upscaled* image. On a tight single-face crop
+  the detector scored 0.852 on the 320 px original but only 0.337 after 4x
+  upscaling — below the 0.5 threshold — so that face was skipped. Group /
+  whole photos (the Session 2 case) are unaffected. Left as is: changing the
+  detection threshold or detecting on the original is a behaviour change for
+  a later decision, not part of this change.
+
+### Commit
+- Branch `upscaler-face-restore-2026-12-05`, local only — NOT pushed (user
+  reviews first).
