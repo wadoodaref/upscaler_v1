@@ -18,7 +18,7 @@ hidden = collect_submodules("app") + ["cv2"]
 # loaded dynamically; make sure they travel with the app.
 binaries = collect_dynamic_libs("onnxruntime")
 
-datas = []
+datas = [("assets/app.png", "assets")] if os.path.isfile("assets/app.png") else []
 
 a = Analysis(
     ["launch.py"],
@@ -56,6 +56,7 @@ exe = EXE(
     upx=False,             # UPX-compressed ONNX Runtime DLLs fail to load
     console=CONSOLE,
     disable_windowed_traceback=False,
+    icon="assets/app.ico" if os.path.isfile("assets/app.ico") else None,
 )
 
 coll = COLLECT(

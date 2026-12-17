@@ -26,6 +26,14 @@ def _resolve_root() -> Path:
 
 
 ROOT = _resolve_root()
+
+
+def app_icon_path() -> Path:
+    """assets/app.png, from the PyInstaller bundle when frozen, else the repo."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        return Path(bundle) / "assets" / "app.png"
+    return ROOT / "assets" / "app.png"
 MODELS_DIR = ROOT / "models"
 OUTPUT_DIR = ROOT / "output"
 SETTINGS_FILE = ROOT / "settings.json"
@@ -63,6 +71,7 @@ class Settings:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
             s = cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+            s._sanitize()
             # A portable folder gets copied between PCs and drives, so the
             # absolute paths saved on the last machine may not exist here.
             if not Path(s.output_dir).parent.is_dir():
@@ -73,6 +82,36 @@ class Settings:
         except Exception as e:
             log.warning("Could not load settings from %s (%s); using defaults", SETTINGS_FILE, e)
             return cls()
+
+    def _sanitize(self) -> None:
+        """Clamp hand-edited / corrupt settings.json values back to sane ranges.
+
+        A bad value here (scale=99, jpg_quality="high") otherwise surfaces
+        much later as a giant allocation or a crash mid-batch.
+        """
+        d = Settings()
+        if self.engine not in ("auto", "onnx", "ncnn", "fast_cpu"):
+            self.engine = d.engine
+        if self.device not in ("auto", "directml", "cuda", "cpu"):
+            self.device = d.device
+        if self.scale not in (2, 3, 4):
+            self.scale = d.scale
+        if not isinstance(self.tile_size, int) or self.tile_size < 0:
+            self.tile_size = d.tile_size
+        if self.face_restorer not in ("gfpgan_1.4", "codeformer"):
+            self.face_restorer = d.face_restorer
+        for name in ("face_restorer_blend", "face_restorer_fidelity", "divider_pos"):
+            v = getattr(self, name)
+            setattr(self, name, min(1.0, max(0.0, float(v))) if isinstance(v, (int, float)) else getattr(d, name))
+        if not isinstance(self.jpg_quality, int):
+            self.jpg_quality = d.jpg_quality
+        self.jpg_quality = min(100, max(1, self.jpg_quality))
+        if self.output_format not in ("png", "jpg", "webp"):
+            self.output_format = d.output_format
+        for name in ("face_restoration", "preserve_exif"):
+            setattr(self, name, bool(getattr(self, name)))
+        if not isinstance(self.model, str) or not self.model:
+            self.model = d.model
 
     def save(self) -> None:
         try:

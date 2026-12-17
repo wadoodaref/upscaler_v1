@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from .core import providers
-from .util.config import APP_NAME, APP_VERSION, MODELS_DIR, ROOT
+from .util.config import APP_NAME, APP_VERSION, MODELS_DIR, ROOT, app_icon_path
 from .util.logging_setup import setup_logging
 
 
@@ -126,6 +126,10 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
+    icon = app_icon_path()
+    if icon.is_file():
+        from PySide6.QtGui import QIcon
+        app.setWindowIcon(QIcon(str(icon)))
 
     window = MainWindow()
     window.show()

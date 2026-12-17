@@ -287,3 +287,52 @@ Update all projects on laptop dr-wadood-HP15, complete gaps, always push to main
   local runtime files, untouched.
 - Still open: Windows portable rebuild + GUI click-through, NCNN-Vulkan
   binary, app icon, duplicate "v1" window title, `preserve_exif` unimplemented.
+
+## Session 8 — 2026-12-17 (final scan): alpha preservation, EXIF dimensions, app icon, settings hardening
+
+### User Request
+"any more gaps to fix, test can be done?" (21:40) — final scan of the
+remaining list (Windows portable, NCNN-Vulkan, icon, duplicate "v1" title,
+`preserve_exif`).
+
+### Findings first (two listed gaps were stale docs, verified by running)
+- Window title is already "Image Upscaler v1.0.0" (`APP_NAME` has no "v1");
+  the duplicate-"v1" line in HANDOFF was stale. Regression test added.
+- `preserve_exif` was already implemented (EXIF+ICC copied, Orientation
+  reset to 1). Real defects found by probing: PixelX/YDimension still
+  described the small original on the upscaled file; BMP output went
+  through the metadata path and silently fell back.
+
+### Changes
+- `app/core/pipeline.py`: transparent PNG/WebP no longer lose alpha
+  (load keeps BGRA when alpha is real, opaque alpha dropped; process
+  upscales colour and resizes alpha separately; save keeps alpha in
+  PNG/WebP and flattens onto white for JPEG). EXIF PixelX/YDimension
+  rewritten to the output size. Metadata path restricted to
+  JPG/PNG/WebP/TIFF. Empty file now raises the same clean ValueError as a
+  corrupt file (was a raw cv2 assertion). Alpha plane is EXIF-oriented to
+  stay in register with the colour decode.
+- App icon: `assets/app.png` + `assets/app.ico` (16–256 px, drawn
+  programmatically); wired into the window (`app/main.py` +
+  `config.app_icon_path()`, bundle-aware) and the PyInstaller spec
+  (`icon=` + datas).
+- `app/util/config.py`: settings.json values sanitized on load
+  (scale/engine/device/output_format enums, quality/blend/fidelity
+  clamps) so a hand-edited/corrupt file cannot crash a batch later.
+- `app/ui/widgets/image_view.py`: preview handles BGRA.
+- `tests/test_finalscan.py` (new, stdlib unittest): 10 tests — title,
+  EXIF in JPG/PNG/WebP incl. dimensions, preserve-off, BMP no-crash,
+  alpha load/process/save + JPEG flatten, opaque-alpha drop,
+  corrupt/empty/truncated, grayscale 1x1 + Arabic filename, NCNN
+  without binary falls back, settings sanitize + corrupt JSON, icon.
+
+### Verification (VM)
+- `python -m unittest discover -s tests`: **10/10 passed** (upscale-venv,
+  cv2 4.10). `compileall` clean. PySide6 is not in the VM venv, so the
+  window/icon could not be opened here — Windows check still needed.
+
+### Still open (classified)
+- Windows: portable rebuild (`build_portable.ps1`) + GUI click-through
+  incl. new icon in exe/taskbar and a transparent PNG end-to-end.
+- NCNN-Vulkan: binary still not fetched; needs the Windows exe + a Vulkan
+  GPU to test. Code path + missing-binary fallback are tested.

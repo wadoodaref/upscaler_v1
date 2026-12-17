@@ -13,7 +13,11 @@ from .. import theme
 
 
 def to_qimage(image_bgr: np.ndarray) -> QImage:
-    """Convert an OpenCV BGR array to an independent QImage."""
+    """Convert an OpenCV BGR (or BGRA) array to an independent QImage."""
+    if image_bgr.ndim == 3 and image_bgr.shape[2] == 4:
+        rgba = np.ascontiguousarray(cv2.cvtColor(image_bgr, cv2.COLOR_BGRA2RGBA))
+        h, w, ch = rgba.shape
+        return QImage(rgba.data, w, h, w * ch, QImage.Format.Format_RGBA8888).copy()
     rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     rgb = np.ascontiguousarray(rgb)
     h, w, ch = rgb.shape

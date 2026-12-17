@@ -1,6 +1,6 @@
 # Handoff - Image Upscaler Desktop v1
 
-Authoritative current state. Updated 2026-12-17 (session 7). Read
+Authoritative current state. Updated 2026-12-17 (session 8, final scan). Read
 `general_rules_read_first_v7.md` first, then the tail of `chat.md`.
 
 ## State
@@ -35,8 +35,13 @@ Authoritative current state. Updated 2026-12-17 (session 7). Read
 - NCNN-Vulkan engine: optional CLI sidecar path exists in `upscaler.py`, but no binary on disk.
 - No click-through GUI test of a full upscale in the portable (the pipeline is
   covered by `--selftest`, the window only by a start/close check).
-- No app icon. Window title reads "Image Upscaler v1 v1.0.0" (duplicate "v1").
-- `preserve_exif` setting exists but nothing implements it.
+- (Resolved 2026-12-17 final scan, session 8: app icon added and wired into
+  window + spec; title was already "Image Upscaler v1.0.0" and
+  `preserve_exif` already worked — both doc lines were stale. That session
+  also fixed EXIF pixel dimensions, alpha preservation, empty-file error,
+  settings sanitization; 10/10 unittest in tests/test_finalscan.py.
+  Remaining: Windows portable rebuild + GUI click-through incl. icon and a
+  transparent PNG; NCNN binary fetch + Vulkan test on Windows.)
 
 ## Rules of thumb for this project
 - After every app change: `.\build_portable.ps1` (user tests in the portable).
