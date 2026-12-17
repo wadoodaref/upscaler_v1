@@ -9,7 +9,12 @@ A modern, offline **desktop application to upscale images and restore portrait f
   - Optional NCNN-Vulkan command-line sidecar for Vulkan GPUs.
   - A fast algorithmic engine (Lanczos4 and bicubic interpolation with edge-preserving sharpening) that needs no model download and runs in under a second on weak CPUs.
 - **Tiling with seam blending** (200, 256 or 400 px) to avoid out-of-memory errors on small GPUs or low RAM.
-- **Face restoration** for portraits.
+- **Face restoration** for portraits: SCRFD face detection + a choice of
+  restorer — **GFPGAN v1.4** (fast, true to the person) or **CodeFormer**
+  (stronger on badly damaged faces, with a fidelity slider: higher keeps
+  the face closer to the original). The three face models are downloaded
+  from inside the app ("Download face models…") or with
+  `.\fetch_models.ps1`; each download is SHA-256 verified.
 - Nothing is uploaded; all processing is local.
 
 ## Layout

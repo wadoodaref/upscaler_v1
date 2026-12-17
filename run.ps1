@@ -17,9 +17,12 @@ $root = $PSScriptRoot
 $pyLocal  = Join-Path $root ".venv\Scripts\python.exe"
 $pywLocal = Join-Path $root ".venv\Scripts\pythonw.exe"
 
-# 2. Re-use existing sibling face_swap_v1 .venv if local doesn't exist
-$pySibling = "E:\projects\face_swap_v1\.venv\Scripts\python.exe"
-$pywSibling = "E:\projects\face_swap_v1\.venv\Scripts\pythonw.exe"
+# 2. Re-use existing sibling face_swap_v2 / face_swap_v1 .venv if local doesn't exist
+$parentDir = Split-Path -Parent $root
+$pySiblingV2 = Join-Path $parentDir "face_swap_v2\.venv\Scripts\python.exe"
+$pywSiblingV2 = Join-Path $parentDir "face_swap_v2\.venv\Scripts\pythonw.exe"
+$pySibling = Join-Path $parentDir "face_swap_v1\.venv\Scripts\python.exe"
+$pywSibling = Join-Path $parentDir "face_swap_v1\.venv\Scripts\pythonw.exe"
 
 $py = $null
 $pyw = $null
@@ -27,6 +30,9 @@ $pyw = $null
 if (Test-Path $pyLocal) {
     $py = $pyLocal
     $pyw = if (Test-Path $pywLocal) { $pywLocal } else { $pyLocal }
+} elseif (Test-Path $pySiblingV2) {
+    $py = $pySiblingV2
+    $pyw = if (Test-Path $pywSiblingV2) { $pywSiblingV2 } else { $pySiblingV2 }
 } elseif (Test-Path $pySibling) {
     $py = $pySibling
     $pyw = if (Test-Path $pywSibling) { $pywSibling } else { $pySibling }

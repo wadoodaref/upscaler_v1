@@ -45,8 +45,9 @@ class Settings:
     scale: int = 4                          # 2, 3, 4
     tile_size: int = 256                    # 0=no tile, 128, 200, 256, 400
     face_restoration: bool = False
-    face_restorer: str = "gfpgan_1.4"
+    face_restorer: str = "gfpgan_1.4"       # "gfpgan_1.4" or "codeformer"
     face_restorer_blend: float = 0.8
+    face_restorer_fidelity: float = 0.5     # CodeFormer only: 0 = generative, 1 = closest to the original face
     output_dir: str = str(OUTPUT_DIR)
     output_format: str = "png"              # "png", "jpg", "webp"
     jpg_quality: int = 95

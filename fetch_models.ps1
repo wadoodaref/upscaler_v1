@@ -41,6 +41,25 @@ if (-not (Test-Path $destDet)) {
 
 # 2. Known model targets
 $targets = @(
+    # Face models — verified 2026-12-06: downloaded and run in ONNX Runtime
+    # (detector outputs match the SCRFD decode in restorer.py; GFPGAN takes a
+    # single [1,3,512,512] input; CodeFormer takes input + scalar weight).
+    # The local-copy fast path above (step 1/1b) still runs first.
+    @{
+        Name = "det_10g.onnx"
+        Sha256 = "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"
+        Urls = @("https://huggingface.co/maze/faceX/resolve/main/det_10g.onnx")
+    },
+    @{
+        Name = "gfpgan_1.4.onnx"
+        Sha256 = "accc4757b26bdb89b32b4d3500d4f79c9dff97c1dd7c7104bf9dcb95e3311385"
+        Urls = @("https://huggingface.co/facefusion/models-3.0.0/resolve/main/gfpgan_1.4.onnx")
+    },
+    @{
+        Name = "codeformer.onnx"
+        Sha256 = "21710e7ab61c82683576c428e9c1b6fe1ed419586b7b39e394c3449c294b550f"
+        Urls = @("https://huggingface.co/facefusion/models-3.0.0/resolve/main/codeformer.onnx")
+    },
     @{
         Name = "realesr-general-x4v3.onnx"
         Sha256 = "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112"

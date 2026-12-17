@@ -40,10 +40,12 @@ function Say($msg, $colour = "Cyan") { Write-Host "`n=== $msg" -ForegroundColor 
 function Fail($msg) { Write-Host "`nBUILD FAILED: $msg" -ForegroundColor Red; exit 1 }
 
 # Same interpreter resolution as run.ps1: local .venv, else the sibling
-# face_swap_v1 .venv this project shares on the dev machine.
+# face_swap_v2 / face_swap_v1 .venv this project shares on the dev machine.
+$parentDir = Split-Path -Parent $root
 $py = $null
 foreach ($cand in @((Join-Path $root ".venv\Scripts\python.exe"),
-                    "E:\projects\face_swap_v1\.venv\Scripts\python.exe")) {
+                    (Join-Path $parentDir "face_swap_v2\.venv\Scripts\python.exe"),
+                    (Join-Path $parentDir "face_swap_v1\.venv\Scripts\python.exe"))) {
     if (Test-Path $cand) { $py = $cand; break }
 }
 if (-not $py) { Fail "No Python environment found (.venv or face_swap_v1\.venv)." }
