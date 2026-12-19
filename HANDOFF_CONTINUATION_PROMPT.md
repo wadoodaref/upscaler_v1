@@ -1,14 +1,16 @@
 # Handoff - Image Upscaler Desktop v1
 
-Authoritative current state. Updated 2026-12-17 (session 8, final scan). Read
+Authoritative current state. Updated 2026-12-19 (session 9, NCNN fix). Read
 `general_rules_read_first_v7.md` first, then the tail of `chat.md`.
 
 ## State
 - Python 3.14 + PySide6 desktop app, offline. Works from source (`.\run.ps1`)
   and as a portable build (`.\build_portable.ps1`).
-- Portable deliverable on DR-WADOOD-HP15 as of 2026-11-14:
-  `E:\projects\1output\UPSCALER_V1_PORTABLE` (767 MB) - `Upscaler 1.exe` at the
-  root, everything else in `app\`. Built and self-tested across all 6 models + face restorer.
+- Portable deliverable on DR-WADOOD-HP15:
+  `E:\projects\1output\UPSCALER_V1_PORTABLE` - `Upscaler 1.exe` at the
+  root, everything else in `app\`. Its exe dates to 2026-11-16, so it is
+  BEHIND the laptop source (2026-12-08 edits) and further behind `main`
+  (2026-12-17/19): rebuild it before judging current behaviour.
 - There is no local `.venv`; `run.ps1` and `build_portable.ps1` fall back to
   `E:\projects\face_swap_v1\.venv` (this machine only). PyInstaller 6.22.3 is
   installed there.
@@ -32,7 +34,15 @@ Authoritative current state. Updated 2026-12-17 (session 8, final scan). Read
   models — all are community re-hosts, hence the pinned hashes.
 
 ## Not done / not verified
-- NCNN-Vulkan engine: optional CLI sidecar path exists in `upscaler.py`, but no binary on disk.
+- NCNN-Vulkan engine: code fixed 2026-12-19 (session 9) - registry ids are
+  mapped to real CLI model names (`realesrgan-x4plus-anime-6b` ->
+  `realesrgan-x4plus-anime`; Photo 2x and Anime Light have no NCNN
+  counterpart and never route there), the CLI gets `-m <folder with the
+  .param/.bin pair>`, and auto mode picks NCNN only when the exe AND the
+  picked model's pair are present (before, the exe alone hijacked auto
+  into a CLI that then failed). Still no binary or NCNN model pairs on
+  disk: to enable, exe in `models\` (or `models\bin\`), pairs in
+  `models\ncnn\`. Untested against a real binary/Vulkan GPU.
 - No click-through GUI test of a full upscale in the portable (the pipeline is
   covered by `--selftest`, the window only by a start/close check).
 - (Resolved 2026-12-17 final scan, session 8: app icon added and wired into
@@ -42,6 +52,11 @@ Authoritative current state. Updated 2026-12-17 (session 8, final scan). Read
   settings sanitization; 10/10 unittest in tests/test_finalscan.py.
   Remaining: Windows portable rebuild + GUI click-through incl. icon and a
   transparent PNG; NCNN binary fetch + Vulkan test on Windows.)
+- Session 9 (2026-12-19): NCNN fix above + 14 new unit tests
+  (`tests/test_ncnn.py`, 24/24 with finalscan) + the laptop disk's
+  2026-12-08 restorer interpolation edits adopted onto main (they were
+  disk-only). Disk copy written back file-by-file; its git HEAD still
+  needs `git pull` to match main.
 
 ## Rules of thumb for this project
 - After every app change: `.\build_portable.ps1` (user tests in the portable).

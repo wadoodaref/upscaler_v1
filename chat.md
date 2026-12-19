@@ -336,3 +336,42 @@ remaining list (Windows portable, NCNN-Vulkan, icon, duplicate "v1" title,
   incl. new icon in exe/taskbar and a transparent PNG end-to-end.
 - NCNN-Vulkan: binary still not fetched; needs the Windows exe + a Vulkan
   GPU to test. Code path + missing-binary fallback are tested.
+
+## Session 9 — 2026-12-19 (NCNN fix, disk/GitHub reconciliation)
+
+### Reconciliation first (no live session on the laptop copy; newest disk
+file 2026-12-08)
+- GitHub `main` at `22c3b6f3` (2026-12-17 alpha/EXIF/icon) is ahead of the
+  laptop disk; disk pipeline/restorer edits of 2026-12-08 were checked
+  against main: pipeline is a strict subset, but restorer had two
+  disk-only interpolation improvements (INTER_AREA when shrinking,
+  INTER_CUBIC when enlarging, in paste-back and face alignment) — adopted
+  onto main so nothing regresses. `upscaler.spec` kept at the final-scan
+  conditional-datas version.
+
+### NCNN-Vulkan was broken three ways, all fixed
+- It passed internal registry ids to `-n` (e.g.
+  `realesrgan-x4plus-anime-6b`), which the CLI cannot resolve. Now
+  `providers.NCNN_MODEL_NAMES` maps ids to real CLI names; Photo 2x and
+  Anime Light have no NCNN counterpart and never route there.
+- It never passed `-m`, so the CLI would look for model pairs in a
+  `models` folder relative to the working directory. Now the folder
+  holding the pair (`models/ncnn`, `models/models`, `models`, or next to
+  the exe) is found, validated (non-empty `.param` + `.bin`), and passed.
+- Auto mode hijacked to NCNN if the exe merely existed. Now
+  `providers.choose_engine` + `ncnn_status`: auto = ONNX if its file is
+  present, else NCNN only when exe + mapped pair are present, else
+  algorithmic fallback with the exact reason logged. Explicit NCNN when
+  unusable falls back the same way (existing tested behaviour). The
+  hardware status line and `--doctor` now say "no model files" instead of
+  claiming NCNN OK from the exe alone.
+
+### Verification (VM)
+- `tests/test_ncnn.py` (new, 14 tests: mapping completeness, status
+  reasons, exe-alone not ready, empty pair rejected, selection rule,
+  auto-with-exe-only falls back, CLI command carries mapped `-n` and
+  `-m` folder via mocked Popen). Full suite **24/24 passed**,
+  `compileall` clean, `--doctor` prints the NCNN status line.
+- Not verified: a real NCNN binary/Vulkan run (none on disk), Windows
+  portable rebuild, GUI click-through. Docs/plan updated to disk truth
+  (7 ONNX models present; portable exe is 2026-11-16, behind source).

@@ -24,8 +24,8 @@ Build an offline desktop application to upscale images and restore portrait face
 | 1 | Scaffold: UI, engines, tiling, queue | Done (session 1) |
 | 2 | Face restoration that actually runs (SCRFD + aligned GFPGAN), `--selftest` | Done (session 2) |
 | 3 | Portable offline build in house layout, self-tested | Done (session 3) |
-| 4 | Extra bundled models (x4plus photo, anime) | Open - needs the ONNX files; awaiting user decision on downloading them |
-| 5 | NCNN-Vulkan sidecar | Open - code path exists, binary never fetched or tested |
+| 4 | Extra bundled models (x4plus photo, anime) | Done - ONNX files on the laptop disk (7 models in `models\`, incl. Photo 2x/4x fp16, Anime 6B + Light, GFPGAN, detector); CodeFormer added session 6 |
+| 5 | NCNN-Vulkan sidecar | Code fixed 2026-12-19 (session 9): registry-id -> CLI model-name mapping, `-m` models folder, auto only when exe + `.param`/`.bin` pair present. Binary + NCNN model pairs still not fetched, so untested on Windows |
 
 ## Acceptance criteria for the portable
 - Only `Upscaler 1.exe` at the root; everything else under `app\`.

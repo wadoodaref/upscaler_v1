@@ -17,6 +17,7 @@ def run_doctor() -> None:
     print(f"DirectML (DirectX 12 GPU): {'Available' if summary['has_directml'] else 'Not available'}")
     print(f"CUDA (NVIDIA):             {'Available' if summary['has_cuda'] else 'Not available'}")
     print(f"NCNN Vulkan Executable:    {summary['ncnn_executable'] or 'Not found in models/'}")
+    print(f"NCNN Vulkan Status:        {summary.get('ncnn_reason') or 'not ready'}")
     print(f"Available ONNX Providers:  {summary['ort_providers']}")
     print(f"Recommended Engine:        {summary['recommended_engine']}")
     print(f"Recommended Provider:      {summary['recommended_provider']}")

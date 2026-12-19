@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from .models_registry import ModelSpec, get_model, resolve_model_file
-from .providers import CPU_PROVIDER, find_ncnn_executable, resolve_onnx_providers
+from .providers import CPU_PROVIDER, choose_engine, ncnn_status, resolve_onnx_providers
 from .tiler import process_tiles
 
 log = logging.getLogger(__name__)
@@ -213,25 +213,31 @@ class UpscalerEngine:
         progress_cb: Callable[[int, int], None] | None = None,
         is_cancelled: Callable[[], bool] | None = None,
     ) -> np.ndarray:
-        ncnn_exe = find_ncnn_executable(self.models_dir)
-        if not ncnn_exe:
-            raise FileNotFoundError("realesrgan-ncnn-vulkan.exe was not found.")
+        status = ncnn_status(self.models_dir, model_spec.id)
+        if not status["ready"]:
+            raise FileNotFoundError(f"NCNN-Vulkan is not usable: {status['reason']}.")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_in = Path(tmpdir) / "input.png"
             tmp_out = Path(tmpdir) / "output.png"
             cv2.imwrite(str(tmp_in), image)
 
-            model_name = model_spec.id
+            # -n takes the CLI's own model name (not our registry id) and
+            # -m the folder holding its .param/.bin pair; without -m the
+            # CLI looks in a "models" folder relative to the working
+            # directory, which is not where this app keeps them.
             cmd = [
-                str(ncnn_exe),
+                status["executable"],
                 "-i", str(tmp_in),
                 "-o", str(tmp_out),
                 "-s", str(model_spec.scale),
-                "-n", model_name,
+                "-m", status["models_dir"],
+                "-n", status["model_name"],
                 "-t", str(tile_size if tile_size > 0 else 0),
                 "-g", str(gpu_id),
             ]
+            log.info("NCNN-Vulkan: %s (model %s, scale %sx)",
+                     status["executable"], status["model_name"], model_spec.scale)
 
             proc = subprocess.Popen(
                 cmd,
@@ -273,39 +279,50 @@ class UpscalerEngine:
         is_cancelled: Callable[[], bool] | None = None,
     ) -> np.ndarray:
         spec = get_model(model_id)
+        model_file = resolve_model_file(spec, self.models_dir)
+        ncnn = ncnn_status(self.models_dir, spec.id)
+        chosen = choose_engine(
+            engine_type,
+            algorithmic=spec.category == "algorithmic",
+            onnx_available=model_file is not None,
+            ncnn_ready=ncnn["ready"],
+        )
 
-        # 1. Explicit Algorithmic / Fast CPU mode
-        if spec.category == "algorithmic" or engine_type == "fast_cpu":
+        if chosen == "fast_cpu":
             method = "lanczos" if "lanczos" in model_id else "cubic"
             return upscale_algorithmic(image, scale=spec.scale, method=method, progress_cb=progress_cb)
 
-        # 2. Check if ONNX model is available locally
-        model_file = resolve_model_file(spec, self.models_dir)
-        if engine_type == "onnx" or (engine_type == "auto" and model_file is not None):
-            if model_file is not None:
-                return self.upscale_onnx(
-                    image=image,
-                    model_spec=spec,
-                    device_pref=device_pref,
-                    tile_size=tile_size,
-                    progress_cb=progress_cb,
-                    is_cancelled=is_cancelled,
-                )
+        if chosen == "onnx":
+            return self.upscale_onnx(
+                image=image,
+                model_spec=spec,
+                device_pref=device_pref,
+                tile_size=tile_size,
+                progress_cb=progress_cb,
+                is_cancelled=is_cancelled,
+            )
 
-        # 3. NCNN Vulkan
-        ncnn_exe = find_ncnn_executable(self.models_dir)
-        if engine_type == "ncnn" or (engine_type == "auto" and ncnn_exe):
-            if ncnn_exe:
-                gpu_id = -1 if device_pref == "cpu" else 0
-                return self.upscale_ncnn_cli(
-                    image=image,
-                    model_spec=spec,
-                    tile_size=tile_size,
-                    gpu_id=gpu_id,
-                    progress_cb=progress_cb,
-                    is_cancelled=is_cancelled,
-                )
+        if chosen == "ncnn":
+            gpu_id = -1 if device_pref == "cpu" else 0
+            return self.upscale_ncnn_cli(
+                image=image,
+                model_spec=spec,
+                tile_size=tile_size,
+                gpu_id=gpu_id,
+                progress_cb=progress_cb,
+                is_cancelled=is_cancelled,
+            )
 
-        # 4. Graceful Fallback if model files are not yet on disk: run Fast Lanczos
-        log.warning("No neural model file found for '%s'; falling back to Fast Lanczos upscaler.", model_id)
+        # Fallback, with the actual reason in the log/status instead of a
+        # silent downgrade. Auto reaches here only when neither the ONNX
+        # file nor a complete NCNN install (exe + mapped .param/.bin pair)
+        # is present; an explicit NCNN pick lands here too when NCNN is
+        # not usable for this model.
+        if engine_type == "ncnn" or (engine_type == "auto" and model_file is None):
+            reason = ncnn["reason"]
+        else:
+            reason = f"ONNX model file '{spec.filename}' not found in {self.models_dir}"
+        log.warning("Engine '%s' cannot run model '%s' (%s); "
+                    "falling back to Fast Lanczos upscaler.",
+                    engine_type, model_id, reason)
         return upscale_algorithmic(image, scale=spec.scale, method="lanczos", progress_cb=progress_cb)

@@ -402,8 +402,12 @@ class MainWindow(QMainWindow):
             parts.append("DirectML (GPU) OK")
         if summary["has_cuda"]:
             parts.append("CUDA OK")
-        if summary["ncnn_executable"]:
+        if summary.get("ncnn_ready"):
             parts.append("NCNN Vulkan OK")
+        elif summary["ncnn_executable"]:
+            # Exe present but no usable .param/.bin pair: say so instead of
+            # claiming OK (auto mode will not pick NCNN in this state).
+            parts.append("NCNN Vulkan: no model files")
         parts.append("CPU Vectorized OK")
         self.lbl_hw_status.setText(" | ".join(parts))
 

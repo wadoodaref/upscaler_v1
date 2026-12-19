@@ -137,7 +137,11 @@ def _paste_back(target: np.ndarray, crop: np.ndarray, M: np.ndarray) -> np.ndarr
     local[:, 2] -= (x0, y0)
     bw, bh = x1 - x0, y1 - y0
 
-    fake = cv2.warpAffine(crop, local, (bw, bh), flags=cv2.INTER_LINEAR).astype(np.float32)
+    # Laptop disk edit 2026-12-08, adopted 2026-12-19 (was missing on main):
+    # area-average when the paste-back shrinks, cubic when it enlarges.
+    inv_scale = float(np.hypot(local[0, 0], local[0, 1]))
+    interp = cv2.INTER_AREA if inv_scale < 1.0 else cv2.INTER_CUBIC
+    fake = cv2.warpAffine(crop, local, (bw, bh), flags=interp).astype(np.float32)
     mask = cv2.warpAffine(np.full((size, size), 255, np.uint8), local, (bw, bh))
     mask[mask > 20] = 255
     face_px = int(np.sqrt(max(1, int((mask == 255).sum()))))
@@ -289,7 +293,11 @@ class FaceRestorer:
             M, _ = cv2.estimateAffinePartial2D(kps.astype(np.float32), FFHQ_512, method=cv2.LMEDS)
             if M is None:
                 continue
-            aligned = cv2.warpAffine(image, M, (512, 512), flags=cv2.INTER_AREA, borderValue=0.0)
+            # Same adopted 2026-12-08 disk edit: area when shrinking to
+            # 512, cubic when a small face is enlarged to it.
+            warp_scale = float(np.hypot(M[0, 0], M[0, 1]))
+            interp = cv2.INTER_AREA if warp_scale < 1.0 else cv2.INTER_CUBIC
+            aligned = cv2.warpAffine(image, M, (512, 512), flags=interp, borderValue=0.0)
             restored = self.restore_face_crop(aligned, restorer=restorer_id, fidelity=fidelity)
             if blend < 1.0:
                 restored = cv2.addWeighted(restored, blend, aligned, 1.0 - blend, 0)

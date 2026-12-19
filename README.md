@@ -6,7 +6,7 @@ A modern, offline **desktop application to upscale images and restore portrait f
 
 - **Multi-engine, offline:**
   - ONNX Runtime with DirectML or CPU - hardware acceleration on any DirectX 12 GPU (NVIDIA, AMD, Intel), CPU otherwise.
-  - Optional NCNN-Vulkan command-line sidecar for Vulkan GPUs.
+  - Optional NCNN-Vulkan command-line sidecar for Vulkan GPUs. To enable it, put `realesrgan-ncnn-vulkan.exe` in `models/` (or `models/bin/`) and the model's `.param`/`.bin` pair in `models/ncnn/`; auto mode uses NCNN only when both are present, and only for models with an NCNN counterpart (Compact v3, Photo 4x, Anime 6B).
   - A fast algorithmic engine (Lanczos4 and bicubic interpolation with edge-preserving sharpening) that needs no model download and runs in under a second on weak CPUs.
 - **Tiling with seam blending** (200, 256 or 400 px) to avoid out-of-memory errors on small GPUs or low RAM.
 - **Face restoration** for portraits: SCRFD face detection + a choice of
